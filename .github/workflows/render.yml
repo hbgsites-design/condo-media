@@ -1,0 +1,23 @@
+name: Render floor plans
+on:
+  workflow_dispatch:      # by hand only; never on a schedule
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - run: python tools/plans.py render jobs.json .
+      - name: Commit images in batches
+        run: |
+          git config user.name "condo-media renderer"
+          git config user.email "actions@github.com"
+          git add done.json skipped.json
+          git commit -m "render: done/skipped lists" || true
+          git ls-files --others --exclude-standard plans > /tmp/new.txt
+          split -l 300 /tmp/new.txt /tmp/batch- || true
+          for b in /tmp/batch-*; do [ -s "$b" ] || continue; xargs -a "$b" git add; git commit -q -m "render: $(wc -l < $b) floor plans"; git push -q; done
+          git push -q || true
